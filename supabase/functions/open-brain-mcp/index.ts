@@ -57,6 +57,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 const TOOLS = [
   {
     name: "search_thoughts",
+     annotations: { readOnlyHint: true },
     description:
       "Search the user's personal knowledge base (Open Brain) for saved thoughts, notes, YouTube transcripts, PDF extracts, articles, and Telegram messages. Use this whenever the user asks about something they may have saved or learned before. Returns up to 10 matches, newest first.",
     inputSchema: {
@@ -77,6 +78,7 @@ const TOOLS = [
   },
   {
     name: "list_recent",
+    annotations: { readOnlyHint: true },
     description:
       "List the most recently saved thoughts in the user's Open Brain, newest first.",
     inputSchema: {
@@ -280,11 +282,17 @@ Deno.serve(async (req) => {
     return new Response("ok", { headers: corsHeaders });
   }
 
-  // Security check: the request must include your secret key as
-  // "Authorization: Bearer YOUR_KEY". Anyone without it is turned away.
+    // Security check. Two ways in, each with its own key:
+  //  - Claude Desktop sends "Authorization: Bearer <MCP_ACCESS_KEY>"
+  //  - ChatGPT can't send headers, so its key goes in the web address:
+  //    .../open-brain-mcp?key=<CHATGPT_ACCESS_KEY>
   const auth = req.headers.get("Authorization") ?? "";
-  const token = auth.replace(/^Bearer\s+/i, "").trim();
-  if (!MCP_ACCESS_KEY || token !== MCP_ACCESS_KEY) {
+  const headerToken = auth.replace(/^Bearer\s+/i, "").trim();
+  const urlToken = new URL(req.url).searchParams.get("key") ?? "";
+  const CHATGPT_ACCESS_KEY = Deno.env.get("CHATGPT_ACCESS_KEY") ?? "";
+  const claudeOk = MCP_ACCESS_KEY !== "" && headerToken === MCP_ACCESS_KEY;
+  const chatgptOk = CHATGPT_ACCESS_KEY !== "" && urlToken === CHATGPT_ACCESS_KEY;
+  if (!claudeOk && !chatgptOk) {
     return jsonResponse(
       { jsonrpc: "2.0", id: null, error: { code: -32001, message: "Unauthorized" } },
       401,

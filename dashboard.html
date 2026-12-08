@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Open Brain — Dashboard</title>
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#0b0b12" />
+<style>
+  :root {
+    --bg: #0b0b12;
+    --panel: rgba(22, 22, 34, 0.78);
+    --panel-solid: #161622;
+    --border: #262639;
+    --border-hi: #3a3a58;
+    --text: #e8e8f0;
+    --dim: #9494ab;
+    --faint: #5e5e75;
+    --accent: #6366f1;
+    --accent-2: #22d3ee;
+    --accent-3: #ec4899;
+    --ok: #22c55e;
+    --bad: #ef4444;
+    --radius: 16px;
+    --header: 60px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    min-height: 100vh;
+  }
+  /* soft moving glow + dot grid behind everything */
+  body::before {
+    content: ""; position: fixed; inset: -20%; z-index: -2; pointer-events: none;
+    background:
+      radial-gradient(40% 35% at 15% 10%, rgba(99,102,241,.22), transparent 70%),
+      radial-gradient(35% 30% at 85% 20%, rgba(34,211,238,.12), transparent 70%),
+      radial-gradient(40% 40% at 60% 95%, rgba(236,72,153,.10), transparent 70%);
+    animation: drift 24s ease-in-out infinite alternate;
+  }
+  body::after {
+    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background-image: radial-gradient(rgba(255,255,255,.045) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+  @keyframes drift { to { transform: translate3d(3%, -2%, 0) scale(1.06); } }
+  @media (prefers-reduced-motion: reduce) { body::before { animation: none; } }
+
+  button { font: inherit; color: inherit; cursor: pointer; }
+  a { color: var(--accent-2); }
+
+  /* ---------- header ---------- */
+  header {
+    position: sticky; top: 0; z-index: 20; height: var(--header);
+    display: flex; align-items: center; gap: 14px; padding: 0 20px;
+    background: rgba(11,11,18,.82); backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand { font-weight: 800; font-size: 17px; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
+  .brand .grad {
+    background: linear-gradient(90deg, #a5b4fc, var(--accent-2) 55%, #f9a8d4);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .spacer { flex: 1; }
+  .status { display: flex; align-items: center; gap: 7px; color: var(--dim); font-size: 13px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+  .dot.err { background: var(--bad); box-shadow: 0 0 10px var(--bad); }
+  .hbtn {
+    background: transparent; border: 1px solid var(--border); border-radius: 10px;
+    padding: 6px 12px; color: var(--dim); text-decoration: none; font-size: 13px;
+  }
+  .hbtn:hover { border-color: var(--border-hi); color: var(--text); }
+
+  .tabs { display: none; gap: 4px; background: var(--panel-solid); border: 1px solid var(--border); border-radius: 10px; padding: 3px; }
+  .tabs button { background: none; border: 0; padding: 5px 12px; border-radius: 7px; color: var(--dim); }
+  .tabs button.on { background: var(--accent); color: white; }
+
+  /* ---------- layout ---------- */
+  .layout {
+    display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 20px;
+    padding: 20px; max-width: 1600px; margin: 0 auto;
+  }
+  .dash { display: grid; gap: 16px; align-content: start; min-width: 0; }
+  .chat-wrap { position: sticky; top: calc(var(--header) + 20px); height: calc(100vh - var(--header) - 40px); }
+  @media (max-width: 1100px) {
+    .layout { grid-template-columns: minmax(0, 1fr); padding: 14px; }
+    header { gap: 10px; padding: 0 14px; }
+    .tabs { display: flex; }
+    .chat-wrap { position: static; height: calc(100vh - var(--header) - 28px); }
+    body.view-dash .chat-wrap { display: none; }
+    body.view-chat .dash { display: none; }
+    .status span:last-child { display: none; }
+  }
+  @media (max-width: 520px) {
+    .brand .grad { display: none; }
+    .hbtn .wide { display: none; }
+    .tile .value { font-size: 24px; }
+  }
+
+  .panel {
+    background: var(--panel); backdrop-filter: blur(10px);
+    border: 1px solid var(--border); border-radius: var(--radius); padding: 18px;
+  }
+  .panel h2 {
+    margin: 0 0 14px; font-size: 12px; font-weight: 700; letter-spacing: .09em;
+    text-transform: uppercase; color: var(--dim); display: flex; align-items: center; gap: 8px;
+  }
+  .panel h2 .sub { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--faint); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .row2 { grid-template-columns: 1fr; } }
+
+  .banner {
+    display: none; border: 1px solid rgba(239,68,68,.5); background: rgba(239,68,68,.1);
+    border-radius: var(--radius); padding: 14px 16px; line-height: 1.6;
+  }
+  .banner code { background: rgba(0,0,0,.35); padding: 1px 6px; border-radius: 5px; }
+
+  /* ---------- stat tiles ---------- */
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  @media (max-width: 760px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+  .tile { position: relative; overflow: hidden; padding: 16px 18px; }
+  .tile::after {
+    content: ""; position: absolute; right: -30px; top: -30px; width: 110px; height: 110px; border-radius: 50%;
+    background: radial-gradient(circle, var(--glow, rgba(99,102,241,.35)), transparent 70%);
+  }
+  .tile .label { font-size: 12px; color: var(--dim); }
+  .tile .value { font-size: 30px; font-weight: 800; letter-spacing: -.02em; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .tile .note { font-size: 12px; color: var(--faint); margin-top: 2px; }
+  .up { color: var(--ok); } .down { color: #f87171; }
+
+  /* ---------- heatmap ---------- */
+  .heat-scroll { overflow-x: auto; padding-bottom: 4px; }
+  .heat-months { display: flex; height: 16px; font-size: 11px; color: var(--faint); margin-left: 28px; }
+  .heat-months span { width: 15px; flex: none; white-space: nowrap; overflow: visible; }
+  .heat-body { display: flex; gap: 6px; }
+  .heat-days { display: grid; grid-template-rows: repeat(7, 12px); gap: 3px; font-size: 10px; color: var(--faint); width: 22px; }
+  .heat {
+    display: grid; grid-template-rows: repeat(7, 12px); grid-auto-flow: column; grid-auto-columns: 12px; gap: 3px;
+  }
+  .cell { width: 12px; height: 12px; border-radius: 3px; background: #1d1d2c; border: 0; padding: 0; }
+  .cell.l1 { background: rgba(99,102,241,.32); }
+  .cell.l2 { background: rgba(99,102,241,.55); }
+  .cell.l3 { background: rgba(129,140,248,.82); }
+  .cell.l4 { background: #a5b4fc; box-shadow: 0 0 6px rgba(165,180,252,.6); }
+  .cell.future { visibility: hidden; }
+  .cell.sel { outline: 2px solid var(--accent-2); outline-offset: 1px; }
+  .cell:hover { outline: 1px solid #fff6; }
+  .heat-legend { display: flex; align-items: center; gap: 4px; justify-content: flex-end; font-size: 11px; color: var(--faint); margin-top: 8px; }
+  .heat-legend .cell { cursor: default; }
+
+  /* ---------- bars ---------- */
+  .bars { display: grid; gap: 9px; }
+  .bar { display: grid; grid-template-columns: 92px 1fr 34px; align-items: center; gap: 10px; background: none; border: 0; padding: 0; text-align: left; }
+  .bar .name { color: var(--dim); font-size: 13px; text-transform: capitalize; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar .track { height: 9px; border-radius: 9px; background: #1d1d2c; overflow: hidden; }
+  .bar .fill { display: block; height: 100%; border-radius: 9px; width: 0; transition: width .9s cubic-bezier(.2,.8,.2,1); }
+  .bar .n { font-size: 12px; color: var(--faint); text-align: right; font-variant-numeric: tabular-nums; }
+  .bar:hover .name, .bar.on .name { color: var(--text); }
+
+  .hours { display: grid; grid-template-columns: repeat(24, 1fr); align-items: end; gap: 3px; height: 92px; }
+  .hours div { background: linear-gradient(180deg, var(--accent-2), var(--accent)); border-radius: 3px 3px 1px 1px; min-height: 2px; opacity: .85; transition: height .9s cubic-bezier(.2,.8,.2,1); height: 0; }
+  .hours div:hover { opacity: 1; }
+  .hours-axis { display: flex; justify-content: space-between; font-size: 10px; color: var(--faint); margin-top: 6px; }
+  .peak { font-size: 12px; color: var(--dim); margin-top: 10px; }
+
+  /* ---------- tags ---------- */
+  .tagcloud { display: flex; flex-wrap: wrap; gap: 7px; }
+  .tag {
+    border: 1px solid var(--border); background: rgba(255,255,255,.02); border-radius: 999px;
+    padding: 3px 10px; color: var(--dim); font-size: 12px;
+  }
+  .tag:hover, .tag.on { border-color: var(--accent); color: #c7d2fe; background: rgba(99,102,241,.14); }
+  .tag b { color: var(--faint); font-weight: 500; margin-left: 4px; }
+  .empty { color: var(--faint); font-size: 13px; }
+
+  /* ---------- digest ---------- */
+  .digest-body { white-space: pre-wrap; color: #cfd0de; max-height: 160px; overflow: hidden; position: relative; transition: max-height .4s; }
+  .digest-body.collapsed::after { content: ""; position: absolute; inset: auto 0 0 0; height: 60px; background: linear-gradient(transparent, var(--panel-solid)); }
+  .digest-body.open { max-height: 3000px; }
+  .linkbtn { background: none; border: 0; padding: 0; color: var(--accent-2); font-size: 13px; margin-top: 8px; }
+
+  /* ---------- feed ---------- */
+  .feed-tools { display: flex; gap: 10px; margin-bottom: 12px; }
+  .input {
+    flex: 1; background: #10101a; border: 1px solid var(--border); border-radius: 11px;
+    padding: 10px 13px; color: var(--text); font: inherit; outline: none;
+  }
+  .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(99,102,241,.18); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; background: rgba(34,211,238,.1); border: 1px solid rgba(34,211,238,.35); color: #a5f3fc; border-radius: 999px; padding: 2px 4px 2px 10px; font-size: 12px; }
+  .chip button { background: none; border: 0; color: inherit; padding: 0 6px; }
+  .feed { display: grid; gap: 10px; }
+  .thought {
+    background: rgba(16,16,26,.7); border: 1px solid var(--border); border-radius: 13px; padding: 13px 15px;
+    transition: border-color .15s, transform .15s;
+  }
+  .thought:hover { border-color: var(--border-hi); }
+  .thought .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--faint); margin-bottom: 6px; }
+  .badge { font-size: 11px; padding: 1px 8px; border-radius: 999px; text-transform: capitalize; border: 1px solid; }
+  .thought .text { color: #d8d8e4; white-space: pre-wrap; word-break: break-word; }
+  .thought .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-size: 12px; color: #8b8cf6; }
+  .thought .actions { display: flex; gap: 6px; margin-top: 10px; opacity: .55; transition: opacity .15s; }
+  .thought:hover .actions { opacity: 1; }
+  .mini { background: transparent; border: 1px solid var(--border); border-radius: 8px; padding: 3px 9px; font-size: 12px; color: var(--dim); }
+  .mini:hover { border-color: var(--accent); color: var(--text); }
+  .more { width: 100%; margin-top: 10px; }
+
+  /* ---------- chat ---------- */
+  .chat { height: 100%; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+  .chat-head { display: flex; align-items: center; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  .chat-head .title { font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .orb {
+    width: 22px; height: 22px; border-radius: 50%;
+    background: conic-gradient(from 0deg, var(--accent), var(--accent-2), var(--accent-3), var(--accent));
+    animation: spin 8s linear infinite; box-shadow: 0 0 14px rgba(99,102,241,.6);
+  }
+  .orb.busy { animation-duration: 1.2s; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .save {
+    background: linear-gradient(135deg, var(--accent), #8b5cf6); border: 0; color: white;
+    border-radius: 10px; padding: 6px 12px; font-weight: 600; font-size: 13px;
+  }
+  .save:disabled { background: #22223a; color: var(--faint); cursor: default; }
+  .save.done { background: rgba(34,197,94,.15); color: #86efac; }
+
+  .pins { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px 0; }
+  .pins:empty { display: none; }
+  .pin { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; background: rgba(236,72,153,.1); border: 1px solid rgba(236,72,153,.35); color: #fbcfe8; border-radius: 9px; padding: 3px 4px 3px 9px; font-size: 12px; }
+  .pin span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 300px; }
+  .pin button { background: none; border: 0; color: inherit; padding: 0 5px; }
+
+  .msgs { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; scroll-behavior: smooth; }
+  .msg { max-width: 92%; animation: rise .25s ease-out; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+  .msg.user { align-self: flex-end; background: linear-gradient(135deg, #4f46e5, #6d28d9); color: white; padding: 10px 14px; border-radius: 16px 16px 4px 16px; white-space: pre-wrap; word-break: break-word; }
+  .msg.assistant { align-self: flex-start; background: #161624; border: 1px solid var(--border); padding: 12px 15px; border-radius: 16px 16px 16px 4px; word-break: break-word; }
+  .msg.error { align-self: stretch; background: rgba(239,68,68,.08); border: 1px solid rgba(239,68,68,.35); color: #fecaca; padding: 10px 14px; border-radius: 12px; font-size: 13px; }
+  .msg.error code { background: rgba(0,0,0,.35); padding: 1px 5px; border-radius: 4px; }
+  .msg.assistant p { margin: 0 0 8px; } .msg.assistant p:last-child { margin-bottom: 0; }
+  .msg.assistant ul, .msg.assistant ol { margin: 4px 0 8px; padding-left: 20px; }
+  .msg.assistant h4 { margin: 10px 0 6px; font-size: 14px; }
+  .msg.assistant code { background: #0d0d16; border: 1px solid var(--border); border-radius: 5px; padding: 0 5px; font-size: 12.5px; }
+  .msg.assistant pre { background: #0d0d16; border: 1px solid var(--border); border-radius: 10px; padding: 10px; overflow-x: auto; }
+  .msg.assistant pre code { border: 0; padding: 0; }
+  .cite { background: rgba(34,211,238,.12); border: 1px solid rgba(34,211,238,.4); color: #a5f3fc; border-radius: 6px; font-size: 11px; padding: 0 5px; margin: 0 1px; vertical-align: 1px; }
+  .cite:hover { background: rgba(34,211,238,.25); }
+  .sources { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border); }
+  .sources .lbl { font-size: 11px; color: var(--faint); width: 100%; }
+  .src { background: rgba(255,255,255,.03); border: 1px solid var(--border); border-radius: 7px; font-size: 11px; color: var(--dim); padding: 2px 7px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+  .src:hover { border-color: var(--accent-2); color: var(--text); }
+  .src b { color: var(--accent-2); font-weight: 600; margin-right: 4px; }
+
+  .typing { align-self: flex-start; display: flex; gap: 5px; padding: 14px 16px; background: #161624; border: 1px solid var(--border); border-radius: 16px 16px 16px 4px; }
+  .typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-2); animation: bob 1s infinite ease-in-out; }
+  .typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
+  @keyframes bob { 0%, 80%, 100% { transform: translateY(0); opacity: .4; } 40% { transform: translateY(-5px); opacity: 1; } }
+
+  .welcome { margin: auto 0; text-align: center; color: var(--dim); padding: 10px; }
+  .welcome .big { font-size: 20px; font-weight: 800; color: var(--text); margin: 12px 0 4px; }
+  .welcome .orb { width: 54px; height: 54px; margin: 0 auto; }
+  .suggest { display: grid; gap: 8px; margin-top: 18px; text-align: left; }
+  .suggest button { background: rgba(255,255,255,.025); border: 1px solid var(--border); border-radius: 11px; padding: 9px 12px; color: var(--dim); font-size: 13px; text-align: left; }
+  .suggest button:hover { border-color: var(--accent); color: var(--text); }
+
+  .keycard { margin: auto 0; background: #12121d; border: 1px solid var(--border); border-radius: 14px; padding: 16px; color: var(--dim); font-size: 13px; }
+  .keycard h3 { margin: 0 0 8px; color: var(--text); font-size: 15px; }
+  .keycard ol { padding-left: 18px; margin: 8px 0 12px; }
+  .keycard code { background: #0b0b12; border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; font-size: 12px; color: #c7d2fe; word-break: break-all; }
+  .keycard .row { display: flex; gap: 8px; }
+
+  .composer { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--border); background: rgba(11,11,18,.5); }
+  .composer textarea { resize: none; min-height: 44px; max-height: 180px; line-height: 1.45; }
+  .send {
+    width: 44px; flex: none; border: 0; border-radius: 11px; color: white; font-size: 18px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  }
+  .send:disabled { opacity: .4; cursor: default; }
+
+  /* ---------- modal + toast ---------- */
+  .modal { position: fixed; inset: 0; z-index: 50; display: none; place-items: center; background: rgba(0,0,0,.6); backdrop-filter: blur(4px); padding: 20px; }
+  .modal.show { display: grid; }
+  .modal .box { width: min(720px, 100%); max-height: 85vh; overflow-y: auto; background: var(--panel-solid); border: 1px solid var(--border-hi); border-radius: 18px; padding: 20px; }
+  .modal .box .text { white-space: pre-wrap; word-break: break-word; color: #dcdce8; margin: 12px 0; }
+  .modal .foot { display: flex; gap: 8px; justify-content: flex-end; }
+  .toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; z-index: 60;
+    background: #1e1e30; border: 1px solid var(--border-hi); border-radius: 12px; padding: 10px 16px;
+    transition: all .25s; pointer-events: none; box-shadow: 0 10px 30px rgba(0,0,0,.4);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .skeleton { height: 70px; border-radius: 13px; background: linear-gradient(90deg, #15151f, #1c1c2a, #15151f); background-size: 200% 100%; animation: shimmer 1.3s infinite; }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+</style>
+</head>
+<body class="view-dash">
+
+<header>
+  <div class="brand">🧠 <span class="grad">Open Brain</span></div>
+  <div class="tabs" role="tablist">
+    <button id="tabDash" class="on">Dashboard</button>
+    <button id="tabChat">Chat</button>
+  </div>
+  <div class="spacer"></div>
+  <div class="status"><span id="dot" class="dot"></span><span id="statusText">Connecting…</span></div>
+  <a class="hbtn" href="index.html">＋<span class="wide"> Capture</span></a>
+</header>
+
+<div class="layout">
+  <!-- ================= LEFT: the dashboard ================= -->
+  <main class="dash">
+    <div id="banner" class="banner"></div>
+
+    <section class="tiles">
+      <div class="panel tile"><div class="label">Thoughts</div><div class="value" id="tTotal">–</div><div class="note" id="tTotalNote">&nbsp;</div></div>
+      <div class="panel tile" style="--glow: rgba(34,211,238,.3)"><div class="label">Last 7 days</div><div class="value" id="tWeek">–</div><div class="note" id="tWeekNote">&nbsp;</div></div>
+      <div class="panel tile" style="--glow: rgba(236,72,153,.3)"><div class="label">Day streak</div><div class="value" id="tStreak">–</div><div class="note" id="tStreakNote">&nbsp;</div></div>
+      <div class="panel tile" style="--glow: rgba(34,197,94,.28)"><div class="label">Auto-tagged</div><div class="value" id="tEnriched">–</div><div class="note" id="tEnrichedNote">&nbsp;</div></div>
+    </section>
+
+    <section class="panel">
+      <h2>Thinking activity <span class="sub" id="heatSub"></span></h2>
+      <div class="heat-scroll">
+        <div class="heat-months" id="heatMonths"></div>
+        <div class="heat-body">
+          <div class="heat-days"><span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span></div>
+          <div class="heat" id="heat"></div>
+        </div>
+      </div>
+      <div class="heat-legend">Less <span class="cell"></span><span class="cell l1"></span><span class="cell l2"></span><span class="cell l3"></span><span class="cell l4"></span> More</div>
+    </section>
+
+    <div class="row2">
+      <section class="panel">
+        <h2>Categories <span class="sub">click to filter</span></h2>
+        <div class="bars" id="cats"><div class="empty">Loading…</div></div>
+      </section>
+      <section class="panel">
+        <h2>When you think <span class="sub">by hour of day</span></h2>
+        <div class="hours" id="hours"></div>
+        <div class="hours-axis"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>11p</span></div>
+        <div class="peak" id="peak"></div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <h2>Top tags <span class="sub">click to filter</span></h2>
+      <div class="tagcloud" id="tags"><div class="empty">Loading…</div></div>
+    </section>
+
+    <section class="panel" id="digestPanel" style="display:none">
+      <h2>🗞 Latest weekly digest <span class="sub" id="digestDate"></span></h2>
+      <div class="digest-body collapsed" id="digestBody"></div>
+      <button class="linkbtn" id="digestToggle">Read the whole digest ↓</button>
+    </section>
+
+    <section class="panel">
+      <h2>Your thoughts <span class="sub" id="feedCount"></span></h2>
+      <div class="feed-tools">
+        <input id="search" class="input" type="search" placeholder="Search your brain…" autocomplete="off" />
+      </div>
+      <div class="chips" id="chips"></div>
+      <div class="feed" id="feed"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
+      <button class="mini more" id="more" style="display:none">Load more</button>
+    </section>
+  </main>
+
+  <!-- ================= RIGHT: chat ================= -->
+  <aside class="chat-wrap">
+    <section class="panel chat">
+      <div class="chat-head">
+        <div class="title"><div class="orb" id="orb"></div> Talk to your brain</div>
+        <div class="spacer"></div>
+        <button class="save" id="saveBtn" disabled title="Save this whole conversation as a thought">Save to brain</button>
+        <button class="mini" id="newBtn" title="Start a new conversation">New</button>
+        <button class="mini" id="keyBtn" title="Chat key settings">⚙︎</button>
+      </div>
+      <div class="pins" id="pins"></div>
+      <div class="msgs" id="msgs"></div>
+      <form class="composer" id="composer">
+        <textarea id="prompt" class="input" rows="1" placeholder="Ask anything about what you've saved…"></textarea>
+        <button class="send" id="sendBtn" type="submit" title="Send (Enter)">↑</button>
+      </form>
+    </section>
+  </aside>
+</div>
+
+<div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// =====================================================================
+// Open Brain dashboard
+// Reads your thoughts straight from Supabase (same as index.html), and
+// talks to the AI through the brain-chat edge function.
+// =====================================================================
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LS_KEY = 'openbrain.chatKey';
+const LS_CHAT = 'openbrain.chat';
+const PAGE = 30;
+const MAX_PINS = 5;
+const CAT_COLORS = {
+  idea: '#f59e0b', learning: '#22c55e', question: '#22d3ee', reference: '#a78bfa',
+  plan: '#f472b6', reflection: '#60a5fa', digest: '#818cf8', uncategorized: '#5e5e75',
+};
+const catColor = (c) => CAT_COLORS[c] || '#94a3b8';
+
+let db = null;
+let RICH = false;            // true once Level 5 columns (category, tags, summary) exist
+let statsRows = [];
+let feedRows = [];
+let feedOffset = 0;
+const cache = new Map();     // id -> thought, for the modal and pins
+const filters = { q: '', tag: null, category: null, day: null };
+let busy = false;
+
+// ---------- small helpers ----------
+function dayKey(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function fmtDate(iso, withTime = true) {
+  return new Date(iso).toLocaleString(undefined, withTime
+    ? { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }
+    : { month: 'short', day: 'numeric', year: 'numeric' });
+}
+function ago(iso) {
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  if (s < 86400 * 7) return `${Math.floor(s / 86400)}d ago`;
+  return fmtDate(iso, false);
+}
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2600);
+}
+function setStatus(kind, text) { $('#dot').className = 'dot ' + kind; $('#statusText').textContent = text; }
+function showBanner(html) { const b = $('#banner'); b.innerHTML = html; b.style.display = 'block'; }
+function countUp(el, to, suffix = '') {
+  const start = performance.now(), dur = 900;
+  const step = (now) => {
+    const p = Math.min(1, (now - start) / dur), e = 1 - Math.pow(1 - p, 3);
+    el.textContent = Math.round(to * e).toLocaleString() + suffix;
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+const isConversation = (t) => (t.content || '').startsWith('💬 Conversation');
+
+// =====================================================================
+// STARTUP
+// =====================================================================
+async function init() {
+  wireUi();
+  renderChat();
+
+  if (typeof SUPABASE_URL === 'undefined' || SUPABASE_URL.includes('PASTE_YOUR')) {
+    setStatus('err', 'Setup needed');
+    showBanner('Setup not complete. Open <code>config.js</code> and replace the two placeholder values with your Supabase URL and anon key.');
+    $('#feed').innerHTML = '';
+    return;
+  }
+  try {
+    db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const rich = await db.from('thoughts').select('id, category, tags, summary').limit(1);
+    RICH = !rich.error;
+    if (!RICH) {
+      const basic = await db.from('thoughts').select('id').limit(1);
+      if (basic.error) throw basic.error;
+    }
+    setStatus('ok', 'Connected');
+  } catch (e) {
+    setStatus('err', 'Not connected');
+    showBanner('Could not read your thoughts.<br>Error: <code>' + esc(e.message) + '</code><br>Check <code>config.js</code>, and that your Supabase project isn\'t paused.');
+    $('#feed').innerHTML = '';
+    return;
+  }
+  await Promise.all([loadStats(), loadFeed(), loadDigest()]);
+}
+
+// =====================================================================
+// STATS (tiles, heatmap, categories, hours, tags)
+// =====================================================================
+async function loadStats() {
+  const cols = RICH ? 'id, created_at, category, tags' : 'id, created_at';
+  let rows = [];
+  try {
+    for (let from = 0; from < 10000; from += 1000) {
+      const { data, error } = await db.from('thoughts').select(cols)
+        .order('created_at', { ascending: false }).range(from, from + 999);
+      if (error) throw error;
+      rows = rows.concat(data);
+      if (data.length < 1000) break;
+    }
+  } catch (e) {
+    toast('Could not load stats: ' + e.message);
+    return;
+  }
+  statsRows = rows;
+  renderTiles(); renderHeatmap(); renderCategories(); renderHours(); renderTags();
+}
+
+function renderTiles() {
+  const rows = statsRows, now = Date.now(), DAY = 86400000;
+  countUp($('#tTotal'), rows.length);
+  $('#tTotalNote').textContent = rows.length >= 10000 ? 'showing the newest 10,000'
+    : rows.length ? `since ${fmtDate(rows[rows.length - 1].created_at, false)}` : 'save your first thought!';
+
+  const week = rows.filter((r) => now - new Date(r.created_at) < 7 * DAY).length;
+  const prev = rows.filter((r) => { const a = now - new Date(r.created_at); return a >= 7 * DAY && a < 14 * DAY; }).length;
+  countUp($('#tWeek'), week);
+  const diff = week - prev;
+  $('#tWeekNote').innerHTML = prev === 0 && week === 0 ? 'a quiet week'
+    : `<span class="${diff >= 0 ? 'up' : 'down'}">${diff >= 0 ? '▲' : '▼'} ${Math.abs(diff)}</span> vs the week before`;
+
+  const days = new Set(rows.map((r) => dayKey(new Date(r.created_at))));
+  const d = new Date(); let streak = 0;
+  if (!days.has(dayKey(d))) d.setDate(d.getDate() - 1);   // today not counted yet is fine
+  while (days.has(dayKey(d))) { streak++; d.setDate(d.getDate() - 1); }
+  countUp($('#tStreak'), streak);
+  $('#tStreakNote').textContent = streak === 0 ? 'capture something today' : streak === 1 ? 'day in a row' : 'days in a row 🔥';
+
+  if (RICH) {
+    const pct = rows.length ? Math.round(100 * rows.filter((r) => r.category).length / rows.length) : 0;
+    countUp($('#tEnriched'), pct, '%');
+    $('#tEnrichedNote').textContent = 'have a category';
+  } else {
+    $('#tEnriched').textContent = '—';
+    $('#tEnrichedNote').textContent = 'arrives in Level 5';
+  }
+}
+
+function renderHeatmap() {
+  const counts = {};
+  statsRows.forEach((r) => { const k = dayKey(new Date(r.created_at)); counts[k] = (counts[k] || 0) + 1; });
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  // as many weeks as fit the panel (each column is 12px + 3px gap), up to a year
+  const room = $('.heat-scroll').clientWidth - 28;
+  const weeks = Math.max(12, Math.min(53, Math.floor(room / 15)));
+  const start = new Date(today); start.setDate(start.getDate() - today.getDay() - 7 * (weeks - 1));
+  const heat = $('#heat'), months = $('#heatMonths');
+  heat.innerHTML = ''; months.innerHTML = '';
+  let total = 0, active = 0, lastMonth = -1;
+
+  for (let w = 0; w < weeks; w++) {
+    const first = new Date(start); first.setDate(start.getDate() + w * 7);
+    const m = document.createElement('span');
+    if (first.getMonth() !== lastMonth) { m.textContent = first.toLocaleString(undefined, { month: 'short' }); lastMonth = first.getMonth(); }
+    months.appendChild(m);
+    for (let dow = 0; dow < 7; dow++) {
+      const d = new Date(first); d.setDate(first.getDate() + dow);
+      const k = dayKey(d), n = counts[k] || 0;
+      const c = document.createElement('button');
+      c.className = 'cell';
+      if (d > today) c.classList.add('future');
+      else {
+        total += n; if (n) active++;
+        c.classList.add(n === 0 ? 'l0' : n === 1 ? 'l1' : n <= 3 ? 'l2' : n <= 6 ? 'l3' : 'l4');
+        c.title = `${n} thought${n === 1 ? '' : 's'} · ${d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}`;
+        if (filters.day === k) c.classList.add('sel');
+        c.onclick = () => setFilter('day', filters.day === k ? null : k);
+      }
+      heat.appendChild(c);
+    }
+  }
+  const span = weeks >= 52 ? 'past year' : `last ${Math.round(weeks / 4.35)} months`;
+  $('#heatSub').textContent = `${total} thoughts on ${active} days · ${span}`;
+}
+
+function renderCategories() {
+  const el = $('#cats');
+  if (!RICH) { el.innerHTML = '<div class="empty">Categories appear once the enrichment agent (Level 5) is running.</div>'; return; }
+  const counts = {};
+  statsRows.forEach((r) => { const c = r.category || 'uncategorized'; counts[c] = (counts[c] || 0) + 1; });
+  const list = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  if (!list.length) { el.innerHTML = '<div class="empty">Nothing yet.</div>'; return; }
+  const max = list[0][1];
+  el.innerHTML = list.map(([c, n]) => `
+    <button class="bar ${filters.category === c ? 'on' : ''}" data-cat="${esc(c)}">
+      <span class="name">${esc(c)}</span>
+      <span class="track"><span class="fill" data-w="${(100 * n / max).toFixed(1)}" style="background:${catColor(c)}"></span></span>
+      <span class="n">${n}</span>
+    </button>`).join('');
+  requestAnimationFrame(() => el.querySelectorAll('.fill').forEach((f) => { f.style.width = f.dataset.w + '%'; }));
+  el.querySelectorAll('.bar').forEach((b) => {
+    b.onclick = () => { const c = b.dataset.cat; if (c !== 'uncategorized') setFilter('category', filters.category === c ? null : c); };
+  });
+}
+
+function renderHours() {
+  const hours = new Array(24).fill(0);
+  statsRows.forEach((r) => hours[new Date(r.created_at).getHours()]++);
+  const max = Math.max(1, ...hours);
+  const el = $('#hours');
+  el.innerHTML = hours.map((n, h) => `<div data-h="${(100 * n / max).toFixed(1)}" title="${n} at ${h % 12 || 12}${h < 12 ? 'am' : 'pm'}"></div>`).join('');
+  requestAnimationFrame(() => el.querySelectorAll('div').forEach((b) => { b.style.height = b.dataset.h + '%'; }));
+  const peak = hours.indexOf(Math.max(...hours));
+  const label = (h) => `${h % 12 || 12}${h < 12 ? 'am' : 'pm'}`;
+  $('#peak').textContent = statsRows.length
+    ? `Your brain is busiest around ${label(peak)}–${label((peak + 1) % 24)}.`
+    : '';
+}
+
+function renderTags() {
+  const el = $('#tags');
+  if (!RICH) { el.innerHTML = '<div class="empty">Tags appear once the enrichment agent (Level 5) is running.</div>'; return; }
+  const counts = {};
+  statsRows.forEach((r) => (r.tags || []).forEach((t) => { counts[t] = (counts[t] || 0) + 1; }));
+  const list = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 30);
+  if (!list.length) { el.innerHTML = '<div class="empty">No tags yet.</div>'; return; }
+  const max = list[0][1];
+  el.innerHTML = list.map(([t, n]) =>
+    `<button class="tag ${filters.tag === t ? 'on' : ''}" data-tag="${esc(t)}" style="font-size:${(11.5 + 3.5 * n / max).toFixed(1)}px">#${esc(t)}<b>${n}</b></button>`).join('');
+  el.querySelectorAll('.tag').forEach((b) => { b.onclick = () => setFilter('tag', filters.tag === b.dataset.tag ? null : b.dataset.tag); });
+}
+
+// =====================================================================
+// DIGEST
+// =====================================================================
+async function loadDigest() {
+  if (!RICH) return;
+  const { data } = await db.from('thoughts').select('id, content, created_at')
+    .eq('category', 'digest').order('created_at', { ascending: false }).limit(1);
+  if (!data || !data.length) return;
+  $('#digestPanel').style.display = '';
+  $('#digestDate').textContent = ago(data[0].created_at);
+  $('#digestBody').textContent = data[0].content;
+  $('#digestToggle').onclick = () => {
+    const b = $('#digestBody'), open = b.classList.toggle('open');
+    b.classList.toggle('collapsed', !open);
+    $('#digestToggle').textContent = open ? 'Show less ↑' : 'Read the whole digest ↓';
+  };
+}
+
+// =====================================================================
+// FEED
+// =====================================================================
+function setFilter(name, value) {
+  filters[name] = value;
+  renderHeatmap(); renderCategories(); renderTags();
+  loadFeed();
+}
+
+async function loadFeed(append = false) {
+  if (!db) return;
+  if (!append) { feedOffset = 0; feedRows = []; }
+  const cols = RICH ? 'id, content, created_at, category, tags, summary' : 'id, content, created_at';
+  let q = db.from('thoughts').select(cols).order('created_at', { ascending: false }).range(feedOffset, feedOffset + PAGE - 1);
+
+  const term = filters.q.replace(/[,()"\\*%]/g, ' ').trim();
+  if (term) q = RICH ? q.or(`content.ilike.*${term}*,summary.ilike.*${term}*`) : q.ilike('content', `%${term}%`);
+  if (filters.tag) q = q.contains('tags', [filters.tag]);
+  if (filters.category) q = q.eq('category', filters.category);
+  if (filters.day) {
+    const [y, m, d] = filters.day.split('-').map(Number);
+    const from = new Date(y, m - 1, d), to = new Date(y, m - 1, d + 1);
+    q = q.gte('created_at', from.toISOString()).lt('created_at', to.toISOString());
+  }
+
+  const { data, error } = await q;
+  if (error) { $('#feed').innerHTML = `<div class="empty">Couldn't load thoughts: ${esc(error.message)}</div>`; return; }
+  data.forEach((t) => cache.set(t.id, t));
+  feedRows = feedRows.concat(data);
+  feedOffset += data.length;
+  $('#more').style.display = data.length === PAGE ? '' : 'none';
+  renderChips();
+  renderFeed();
+}
+
+function renderChips() {
+  const chips = [];
+  if (filters.q) chips.push(['q', `“${filters.q}”`]);
+  if (filters.category) chips.push(['category', filters.category]);
+  if (filters.tag) chips.push(['tag', '#' + filters.tag]);
+  if (filters.day) { const [y, m, d] = filters.day.split('-').map(Number); chips.push(['day', new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })]); }
+  $('#chips').innerHTML = chips.map(([k, label]) => `<span class="chip">${esc(label)}<button data-clear="${k}" title="Remove filter">×</button></span>`).join('');
+  $('#chips').querySelectorAll('button').forEach((b) => {
+    b.onclick = () => { if (b.dataset.clear === 'q') $('#search').value = ''; setFilter(b.dataset.clear, b.dataset.clear === 'q' ? '' : null); };
+  });
+}
+
+function thoughtCard(t) {
+  const conv = isConversation(t);
+  const body = t.summary && !conv ? t.summary : t.content;
+  const short = body.length > 320 ? body.slice(0, 320) + '…' : body;
+  const cat = t.category ? `<span class="badge" style="color:${catColor(t.category)};border-color:${catColor(t.category)}55">${esc(t.category)}</span>` : '';
+  const convBadge = conv ? '<span class="badge" style="color:#f9a8d4;border-color:#f9a8d455">conversation</span>' : '';
+  const tags = (t.tags || []).length ? `<div class="tags">${t.tags.map((g) => `<span>#${esc(g)}</span>`).join('')}</div>` : '';
+  return `<article class="thought" data-id="${esc(t.id)}">
+    <div class="meta"><span title="${esc(fmtDate(t.created_at))}">${esc(ago(t.created_at))}</span>${cat}${convBadge}</div>
+    <div class="text">${esc(short)}</div>${tags}
+    <div class="actions">
+      <button class="mini" data-act="open">Open</button>
+      <button class="mini" data-act="pin">📌 Pin to chat</button>
+      <button class="mini" data-act="ask">💬 Ask about this</button>
+    </div></article>`;
+}
+
+function renderFeed() {
+  const has = filters.q || filters.tag || filters.category || filters.day;
+  $('#feedCount').textContent = feedRows.length ? `${feedRows.length}${$('#more').style.display === 'none' ? '' : '+'} ${has ? 'matching' : 'newest'}` : '';
+  $('#feed').innerHTML = feedRows.length
+    ? feedRows.map(thoughtCard).join('')
+    : `<div class="empty">${has ? 'Nothing matches those filters.' : 'No thoughts yet. Capture one from the main app!'}</div>`;
+}
+
+// =====================================================================
+// THOUGHT MODAL
+// =====================================================================
+async function openThought(id) {
+  let t = cache.get(id);
+  if (!t || !('content' in t)) {
+    const cols = RICH ? 'id, content, created_at, category, tags, summary' : 'id, content, created_at';
+    const { data, error } = await db.from('thoughts').select(cols).eq('id', id).maybeSingle();
+    if (error || !data) { toast('That thought could not be found.'); return; }
+    t = data; cache.set(id, t);
+  }
+  const cat = t.category ? `<span class="badge" style="color:${catColor(t.category)};border-color:${catColor(t.category)}55">${esc(t.category)}</span>` : '';
+  $('#modalBox').innerHTML = `
+    <div class="meta" style="display:flex;gap:8px;align-items:center;color:var(--faint);font-size:12px">${esc(fmtDate(t.created_at))} ${cat}</div>
+    ${t.summary ? `<div style="margin-top:10px;color:var(--accent-2)">${esc(t.summary)}</div>` : ''}
+    <div class="text">${esc(t.content)}</div>
+    ${(t.tags || []).length ? `<div style="color:#8b8cf6;font-size:12px;margin-bottom:12px">${t.tags.map((g) => '#' + esc(g)).join(' ')}</div>` : ''}
+    <div class="foot">
+      <button class="mini" id="mCopy">Copy</button>
+      <button class="mini" id="mPin">📌 Pin to chat</button>
+      <button class="mini" id="mClose">Close</button>
+    </div>`;
+  $('#modal').classList.add('show');
+  $('#mClose').onclick = closeModal;
+  $('#mPin').onclick = () => { pin(t); closeModal(); };
+  $('#mCopy').onclick = () => navigator.clipboard.writeText(t.content).then(() => toast('Copied'));
+}
+function closeModal() { $('#modal').classList.remove('show'); }
+
+// =====================================================================
+// CHAT
+// =====================================================================
+function loadChat() {
+  try {
+    const c = JSON.parse(localStorage.getItem(LS_CHAT));
+    if (c && Array.isArray(c.messages)) return { pinned: [], savedId: null, savedCount: 0, ...c };
+  } catch {}
+  return { messages: [], pinned: [], savedId: null, savedCount: 0 };
+}
+let chat = loadChat();
+const persist = () => localStorage.setItem(LS_CHAT, JSON.stringify(chat));
+const realMessages = () => chat.messages.filter((m) => m.role === 'user' || m.role === 'assistant');
+
+function chatUrl() { return SUPABASE_URL.replace(/\/$/, '') + '/functions/v1/brain-chat'; }
+
+// --- a small, safe Markdown renderer (everything is escaped first) ---
+function inlineMd(s) {
+  s = esc(s);
+  s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<em>$2</em>');
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  s = s.replace(/\[((?:[PNR]\d{1,2})(?:\s*,\s*[PNR]\d{1,2})*)\]/g, (_, list) =>
+    list.split(/\s*,\s*/).map((l) => `<button class="cite" data-cite="${l}">${l}</button>`).join(''));
+  return s;
+}
+function blockMd(text) {
+  const out = []; let list = null, para = [];
+  const flushPara = () => { if (para.length) { out.push('<p>' + para.map(inlineMd).join('<br>') + '</p>'); para = []; } };
+  const flushList = () => { if (list) { out.push(`<${list.type}>` + list.items.map((i) => `<li>${inlineMd(i)}</li>`).join('') + `</${list.type}>`); list = null; } };
+  for (const line of text.split('\n')) {
+    let m;
+    if ((m = line.match(/^\s*[-*•]\s+(.*)$/))) { flushPara(); if (!list || list.type !== 'ul') { flushList(); list = { type: 'ul', items: [] }; } list.items.push(m[1]); }
+    else if ((m = line.match(/^\s*\d+[.)]\s+(.*)$/))) { flushPara(); if (!list || list.type !== 'ol') { flushList(); list = { type: 'ol', items: [] }; } list.items.push(m[1]); }
+    else if ((m = line.match(/^#{1,6}\s+(.*)$/))) { flushPara(); flushList(); out.push(`<h4>${inlineMd(m[1])}</h4>`); }
+    else if (!line.trim()) { flushPara(); flushList(); }
+    else { flushList(); para.push(line); }
+  }
+  flushPara(); flushList();
+  return out.join('');
+}
+function md(src) {
+  return String(src).split('```').map((part, i) => {
+    if (i % 2 === 0) return blockMd(part);
+    const nl = part.indexOf('\n');
+    return `<pre><code>${esc((nl >= 0 ? part.slice(nl + 1) : part).replace(/\n$/, ''))}</code></pre>`;
+  }).join('');
+}
+
+function renderPins() {
+  $('#pins').innerHTML = chat.pinned.map((p) =>
+    `<span class="pin" title="Pinned: the AI will focus on this note"><span>📌 ${esc(p.snippet)}</span><button data-unpin="${esc(p.id)}">×</button></span>`).join('');
+  $('#pins').querySelectorAll('[data-unpin]').forEach((b) => {
+    b.onclick = () => { chat.pinned = chat.pinned.filter((p) => p.id !== b.dataset.unpin); persist(); renderPins(); };
+  });
+}
+
+function pin(t) {
+  if (chat.pinned.some((p) => p.id === t.id)) { toast('Already pinned'); return; }
+  if (chat.pinned.length >= MAX_PINS) { toast(`You can pin up to ${MAX_PINS} notes`); return; }
+  chat.pinned.push({ id: t.id, snippet: (t.summary || t.content).replace(/\s+/g, ' ').slice(0, 80) });
+  persist(); renderPins(); toast('Pinned to the chat');
+}
+
+function renderSaveBtn() {
+  const n = realMessages().length, hasReply = realMessages().some((m) => m.role === 'assistant');
+  const b = $('#saveBtn');
+  b.classList.remove('done');
+  if (!hasReply) { b.disabled = true; b.textContent = 'Save to brain'; }
+  else if (chat.savedId && chat.savedCount === n) { b.disabled = true; b.textContent = 'Saved ✓'; b.classList.add('done'); }
+  else { b.disabled = false; b.textContent = chat.savedId ? 'Update saved copy' : 'Save to brain'; }
+}
+
+function renderChat() {
+  renderPins(); renderSaveBtn();
+  const el = $('#msgs');
+  const key = localStorage.getItem(LS_KEY);
+
+  if (!key) { renderKeyCard(); return; }
+
+  if (!chat.messages.length) {
+    el.innerHTML = `<div class="welcome">
+      <div class="orb"></div>
+      <div class="big">What's on your mind?</div>
+      <div>I can see the notes in your brain. Ask me about them, think out loud,<br>then save the whole conversation as a thought.</div>
+      <div class="suggest">
+        <button>What have I been thinking about lately?</button>
+        <button>Find connections between my recent ideas that I might have missed.</button>
+        <button>What questions keep coming up in my notes?</button>
+        <button>Quiz me on something I saved recently.</button>
+      </div></div>`;
+    el.querySelectorAll('.suggest button').forEach((b) => { b.onclick = () => send(b.textContent); });
+    return;
+  }
+
+  el.innerHTML = chat.messages.map((m, i) => {
+    if (m.role === 'user') return `<div class="msg user">${esc(m.content)}</div>`;
+    if (m.role === 'error') return `<div class="msg error">${m.html ? m.content : esc(m.content)}</div>`;
+    const src = (m.sources || []).filter((s) => new RegExp(`\\b${s.label}\\b`).test(m.content));
+    const sources = src.length
+      ? `<div class="sources"><span class="lbl">From your brain</span>${src.map((s) =>
+          `<button class="src" data-id="${esc(s.id)}" title="${esc(s.snippet)}"><b>${esc(s.label)}</b>${esc(s.snippet)}</button>`).join('')}</div>` : '';
+    return `<div class="msg assistant" data-i="${i}">${md(m.content)}${sources}</div>`;
+  }).join('') + (busy ? '<div class="typing"><i></i><i></i><i></i></div>' : '');
+
+  el.querySelectorAll('.src').forEach((b) => { b.onclick = () => openThought(b.dataset.id); });
+  el.querySelectorAll('.cite').forEach((b) => {
+    b.onclick = () => {
+      const m = chat.messages[b.closest('.msg').dataset.i];
+      const s = (m.sources || []).find((x) => x.label === b.dataset.cite);
+      if (s) openThought(s.id); else toast('That note isn\'t available any more');
+    };
+  });
+  el.scrollTop = el.scrollHeight;
+}
+
+function renderKeyCard(message) {
+  const fnUrl = typeof SUPABASE_URL !== 'undefined' && !SUPABASE_URL.includes('PASTE_YOUR') ? chatUrl() : 'your brain-chat function';
+  $('#msgs').innerHTML = `<div class="keycard">
+    <h3>🔑 Connect the chat</h3>
+    ${message ? `<p style="color:#fca5a5">${esc(message)}</p>` : ''}
+    <p>The chat runs through a small server function, so your AI key never reaches this page. One-time setup:</p>
+    <ol>
+      <li>Make up a chat password and set it:<br><code>npx supabase secrets set CHAT_ACCESS_KEY=your-password</code></li>
+      <li>Deploy the function:<br><code>npx supabase functions deploy brain-chat --no-verify-jwt</code></li>
+      <li>Type the same password below. It's saved only in this browser.</li>
+    </ol>
+    <div class="row">
+      <input id="keyInput" class="input" type="password" placeholder="Chat password" autocomplete="off" />
+      <button class="save" id="keySave">Connect</button>
+    </div>
+    <p style="font-size:12px;margin:10px 0 0;color:var(--faint)">Talks to: <code>${esc(fnUrl)}</code></p>
+  </div>`;
+  const save = () => {
+    const v = $('#keyInput').value.trim();
+    if (!v) return;
+    localStorage.setItem(LS_KEY, v);
+    renderChat(); $('#prompt').focus();
+  };
+  $('#keySave').onclick = save;
+  $('#keyInput').onkeydown = (e) => { if (e.key === 'Enter') save(); };
+}
+
+async function send(text) {
+  text = (text || '').trim();
+  if (!text || busy) return;
+  const key = localStorage.getItem(LS_KEY);
+  if (!key) { renderKeyCard(); return; }
+  if (!db) { toast('Fix config.js first, then reload.'); return; }
+
+  chat.messages.push({ role: 'user', content: text });
+  persist();
+  let rejected = false;
+  busy = true; $('#orb').classList.add('busy'); $('#sendBtn').disabled = true;
+  renderChat();
+
+  try {
+    const res = await fetch(chatUrl(), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-chat-key': key,
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: 'Bearer ' + SUPABASE_ANON_KEY,
+      },
+      body: JSON.stringify({
+        messages: realMessages().map(({ role, content }) => ({ role, content })),
+        pinned: chat.pinned.map((p) => p.id),
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && data.error === 'Wrong chat key') {
+      chat.messages.pop(); persist();
+      localStorage.removeItem(LS_KEY);
+      $('#prompt').value = text;
+      rejected = true;
+      return;
+    }
+    if (res.status === 404) throw new Error('NOT_DEPLOYED');
+    if (!res.ok) throw new Error(data.error || data.message || `HTTP ${res.status}`);
+    chat.messages.push({ role: 'assistant', content: data.reply || '(empty reply)', sources: data.sources || [], model: data.model || '' });
+  } catch (e) {
+    const notDeployed = e.message === 'NOT_DEPLOYED' || e instanceof TypeError;
+    chat.messages.push(notDeployed
+      ? { role: 'error', html: true, content: 'Couldn\'t reach <b>brain-chat</b>. Is it deployed? Run <code>npx supabase functions deploy brain-chat --no-verify-jwt</code>' }
+      : { role: 'error', content: 'Something went wrong: ' + e.message });
+  } finally {
+    busy = false; $('#orb').classList.remove('busy'); $('#sendBtn').disabled = false;
+    persist();
+    if (rejected) { renderSaveBtn(); renderKeyCard('That chat password was rejected. Check CHAT_ACCESS_KEY in your Supabase secrets.'); }
+    else renderChat();
+  }
+}
+
+// --- save the whole conversation as one thought ---
+function transcript() {
+  const msgs = realMessages();
+  const model = [...msgs].reverse().find((m) => m.model)?.model || '';
+  const ai = model.toLowerCase().startsWith('claude') ? 'Claude' : 'AI';
+  const firstQ = msgs.find((m) => m.role === 'user')?.content.replace(/\s+/g, ' ') || '';
+  const when = new Date().toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+  const lines = [
+    `💬 Conversation with ${ai} — ${when}`,
+    `Topic: ${firstQ.length > 120 ? firstQ.slice(0, 120) + '…' : firstQ}`,
+    `${msgs.length} messages${model ? ` · ${model}` : ''}`,
+    '',
+  ];
+  msgs.forEach((m) => lines.push(`${m.role === 'user' ? 'You' : ai}:`, m.content.trim(), ''));
+
+  const refs = new Map();
+  msgs.forEach((m) => (m.sources || []).forEach((s) => {
+    if (new RegExp(`\\b${s.label}\\b`).test(m.content) && !refs.has(s.id)) refs.set(s.id, s);
+  }));
+  if (refs.size) {
+    lines.push('Notes referenced:');
+    refs.forEach((s) => lines.push(`- ${new Date(s.created_at).toLocaleDateString()}: ${s.snippet}`));
+  }
+  return lines.join('\n').trim();
+}
+
+async function saveChat() {
+  if (!db) return;
+  const content = transcript(), n = realMessages().length;
+  const btn = $('#saveBtn'); btn.disabled = true; btn.textContent = 'Saving…';
+
+  let error = null;
+  if (chat.savedId) {
+    ({ error } = await db.from('thoughts').update({ content }).eq('id', chat.savedId));
+    if (!error) toast('Saved copy updated ✓');
+  } else {
+    const res = await db.from('thoughts').insert({ content }).select('id').single();
+    error = res.error;
+    if (!error) { chat.savedId = res.data.id; toast('Conversation saved to your brain 🧠'); }
+  }
+  if (error) { toast('Save failed: ' + error.message); renderSaveBtn(); return; }
+
+  chat.savedCount = n; persist(); renderSaveBtn();
+  loadStats(); loadFeed();
+}
+
+function newChat() {
+  const unsaved = realMessages().some((m) => m.role === 'assistant') && !(chat.savedId && chat.savedCount === realMessages().length);
+  if (unsaved && !confirm('This conversation isn\'t saved to your brain. Start a new one anyway?')) return;
+  chat = { messages: [], pinned: [], savedId: null, savedCount: 0 };
+  persist(); renderChat();
+}
+
+// =====================================================================
+// WIRING
+// =====================================================================
+function setView(v) {
+  document.body.className = 'view-' + v;
+  $('#tabDash').classList.toggle('on', v === 'dash');
+  $('#tabChat').classList.toggle('on', v === 'chat');
+}
+
+function wireUi() {
+  $('#tabDash').onclick = () => setView('dash');
+  $('#tabChat').onclick = () => setView('chat');
+
+  let t;
+  $('#search').oninput = (e) => { clearTimeout(t); t = setTimeout(() => setFilter('q', e.target.value.trim()), 300); };
+  $('#more').onclick = () => loadFeed(true);
+
+  $('#feed').onclick = (e) => {
+    const b = e.target.closest('button[data-act]'); if (!b) return;
+    const id = b.closest('.thought').dataset.id, th = cache.get(id);
+    if (b.dataset.act === 'open') openThought(id);
+    if (b.dataset.act === 'pin') pin(th);
+    if (b.dataset.act === 'ask') {
+      if (!chat.pinned.some((p) => p.id === id)) pin(th);
+      setView('chat');
+      const p = $('#prompt'); p.value = 'What stands out to you about this note, and how does it connect to the rest of my thinking?';
+      p.focus(); autosize();
+    }
+  };
+
+  let rt;
+  window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => statsRows.length && renderHeatmap(), 200); });
+
+  $('#modal').onclick = (e) => { if (e.target.id === 'modal') closeModal(); };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+  const prompt = $('#prompt');
+  const autosize = () => { prompt.style.height = 'auto'; prompt.style.height = Math.min(prompt.scrollHeight, 180) + 'px'; };
+  window.autosize = autosize;
+  prompt.oninput = autosize;
+  prompt.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#composer').requestSubmit(); } };
+  $('#composer').onsubmit = (e) => { e.preventDefault(); const v = prompt.value; prompt.value = ''; autosize(); send(v); };
+
+  $('#saveBtn').onclick = saveChat;
+  $('#newBtn').onclick = newChat;
+  $('#keyBtn').onclick = () => {
+    if (localStorage.getItem(LS_KEY) && confirm('Forget the saved chat password on this browser?')) localStorage.removeItem(LS_KEY);
+    renderChat();
+  };
+}
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+init();
+</script>
+</body>
+</html>
