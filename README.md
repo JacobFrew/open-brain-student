@@ -10,6 +10,7 @@ can search them from your phone, from Telegram, or from inside Claude.
 
 ## What you need before starting
 - A GitHub account
+- A Vercel account (free at [vercel.com](https://vercel.com); sign in with GitHub)
 - A Supabase account (free at [supabase.com](https://supabase.com))
 - About 30–45 minutes for the first working version. The full course takes 8–15 hours.
 
@@ -40,9 +41,14 @@ into claude.ai and Claude will coach you through Level 1 alone.
    [migration.sql](migration.sql), and click **Run**.
 3. In Supabase, go to **Settings → API**. Copy your project URL and anon key
    into [config.js](config.js).
-4. In your fork, go to **Settings → Pages** and turn on GitHub Pages from the
-   `main`/`master` branch.
-5. Open your live URL and save your first thought.
+4. In Vercel, click **Add New → Project**, import your fork, and click
+   **Deploy**. No build settings are needed; it's plain HTML.
+5. Open the URL Vercel gives you (something like `your-project.vercel.app`) and
+   save your first thought.
+
+After that, every push to GitHub updates your live site automatically, usually
+within a minute. Your dashboard is at the same address with `/dashboard.html`
+on the end.
 
 ### Something broke?
 [curriculum/TROUBLESHOOTING.md](curriculum/TROUBLESHOOTING.md) helps you find
@@ -54,7 +60,7 @@ that finds nothing, missing tags, or a Telegram bot that doesn't answer.
 ## How it fits together
 
 ```
- index.html (GitHub Pages) ─┐
+ index.html (Vercel) ───────┐
  Telegram bot ──────────────┤
  Claude / ChatGPT (MCP) ────┼──►  Supabase  "thoughts" table
                             │          │
